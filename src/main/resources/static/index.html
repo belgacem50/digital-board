@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>digital board :portail du departement</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f4fbf7; margin: 0; }
+        .header { background-color: #157347; color: white; padding: 20px; text-align: center; }
+        .container { padding: 20px; max-width: 800px; margin: auto; }
+        .card { background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .form-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 5px; outline: none; }
+        input:focus { border-color: #198754; box-shadow: 0 0 5px rgba(25, 135, 84, 0.2); }
+        button { cursor: pointer; border: none; border-radius: 5px; padding: 10px; }
+        .btn-add { background-color: #198754; color: white; width: 100%; font-weight: bold; }
+        .btn-edit { background-color: #ffc107; color: black; margin-right: 5px; }
+        .btn-delete { background-color: #dc3545; color: white; }
+        .search-container { margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>digital board :portail du departemen</h1>
+    
+</div>
+
+<div class="container">
+    <div class="card search-container">
+        <input type="text" id="searchInput" placeholder="🔍 Rechercher une actualité (titre أو contenu)..." onkeyup="searchNews()">
+    </div>
+
+    <div id="admin-form" class="card">
+        <h3 id="form-title">➕ Ajouter une Actualité</h3>
+        <div class="form-group">
+            <input type="text" id="title" placeholder="Titre">
+            <input type="text" id="content" placeholder="Contenu">
+        </div>
+        <button class="btn-add" onclick="saveNews()">Enregistrer</button>
+    </div>
+
+    <div id="newsContainer"></div>
+</div>
+
+<script>
+    let currentEditId = null;
+
+    window.onload = function() {
+        // اختبار الأدوار (لو كنت مخزنها في localStorage)
+        if (localStorage.getItem("userRole") !== "ADMIN") {
+            document.getElementById("admin-form").style.display = "none";
+        }
+        loadNews();
+    };
+
+    // وظيفة التحميل العادية
+    async function loadNews() {
+        const response = await fetch('/api/news/all');
+        const news = await response.json();
+        renderNews(news);
+    }
+
+    // وظيفة البحث (تعمل عند الكتابة)
+    async function searchNews() {
+        const query = document.getElementById('searchInput').value;
+        const response = await fetch(`/api/news/all?keyword=${encodeURIComponent(query)}`);
+        const news = await response.json();
+        renderNews(news);
+    }
+
+    // وظيفة عرض البيانات في الصفحة
+    function renderNews(newsList) {
+        const container = document.getElementById('newsContainer');
+        const role = localStorage.getItem("userRole");
+
+        if (newsList.length === 0) {
+            container.innerHTML = '<p style="text-align:center; color:gray;">Aucun résultat trouvé.</p>';
+            return;
+        }
+
+        container.innerHTML = newsList.map(item => `
+            <div class="card">
+                <h4 style="color: #157347; margin-top:0;">${item.title}</h4>
+                <p>${item.content}</p>
+                ${role === 'ADMIN' ? `
+                    <hr style="border:0; border-top:1px solid #eee;">
+                    <button class="btn-edit" onclick="prepareUpdate(${item.id}, '${item.title.replace(/'/g, "\\'")}', '${item.content.replace(/'/g, "\\ भाजप")}')">Modifier</button>
+                    <button class="btn-delete" onclick="deleteNews(${item.id})">Supprimer</button>
+                ` : ''}
+            </div>
+        `).join('');
+    }
+
+    async function saveNews() {
+        const title = document.getElementById('title').value;
+        const content = document.getElementById('content').value;
+        
+        if(!title || !content) { alert("Veuillez remplir tous les champs"); return; }
+
+        const data = { title, content };
+        let url = '/api/news/add';
+        let method = 'POST';
+
+        if (currentEditId) {
+            data.id = currentEditId;
+            url = '/api/news/update';
+            method = 'PUT';
+        }
+
+        const response = await fetch(url, {
+            method: method,
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+
+        if (response.ok) {
+            resetForm();
+            loadNews();
+        }
+    }
+
+    function prepareUpdate(id, title, content) {
+        currentEditId = id;
+        document.getElementById('title').value = title;
+        document.getElementById('content').value = content;
+        document.getElementById('form-title').innerText = "📝 Modifier l'Actualité";
+        window.scrollTo(0, 0); // يصعد للفوق باش يلقى الفورم
+    }
+
+    async function deleteNews(id) {
+        if (confirm("Supprimer cette actu ?")) {
+            await fetch(`/api/news/delete/${id}`, { method: 'DELETE' });
+            loadNews();
+        }
+    }
+
+    function resetForm() {
+        currentEditId = null;
+        document.getElementById('title').value = '';
+        document.getElementById('content').value = '';
+        document.getElementById('form-title').innerText = "➕ Ajouter une Actualité";
+    }
+</script>
+</body>
+</html>
